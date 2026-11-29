@@ -39,29 +39,47 @@ export function aqiBand(aqi: number) {
   return { label: 'Severe', tone: 'severe' }
 }
 
+const demoHourly = [82, 78, 74, 70, 67, 63, 61, 64, 71, 85, 94, 102, 110, 104, 98, 89, 82, 79, 84, 92, 98, 96, 91, 86]
+
 export const demoReading: AirReading = {
   city: 'New Delhi', pm25: 86, pm10: 142, no2: 28, ozone: 19, aqi: 173,
   category: 'Moderate', source: 'Demo estimate', observedAt: 'Demo data · not a live measurement',
-  hourly: [82, 78, 74, 70, 67, 63, 61, 64, 71, 85, 94, 102, 110, 104, 98, 89, 82, 79, 84, 92, 98, 96, 91, 86], live: false,
+  hourly: [...demoHourly, ...demoHourly.map((value, index) => Math.round(value * (0.9 + (index % 6) * 0.02)))], live: false,
+}
+
+export function currentLocalHour(timeZone: string, now = new Date()) {
+  const localTime = new Intl.DateTimeFormat('sv-SE', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    hourCycle: 'h23',
+  }).format(now)
+  return localTime.replace(' ', 'T').slice(0, 13)
 }
 
 export async function getAirReading(): Promise<AirReading> {
+  if (process.env.MOCK_MODE === 'true') return demoReading
+
   try {
     const url = 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=28.6139&longitude=77.2090&hourly=pm2_5,pm10,nitrogen_dioxide,ozone,us_aqi&timezone=Asia%2FKolkata&forecast_days=2'
     const response = await fetch(url, { next: { revalidate: 600 }, signal: AbortSignal.timeout(5000) })
     if (!response.ok) throw new Error('Air quality service unavailable')
     const data = await response.json()
-    const index = data.hourly.time.findIndex((time: string) => time >= new Date().toISOString().slice(0, 13))
+    const times: string[] = data.hourly?.time ?? []
+    const index = times.findIndex((time) => time >= currentLocalHour('Asia/Kolkata'))
     const safeIndex = Math.max(index, 0)
-    const pm25 = Number(data.hourly.pm2_5[safeIndex])
-    const pm10 = Number(data.hourly.pm10[safeIndex])
+    const pm25 = Number(data.hourly?.pm2_5?.[safeIndex])
+    const pm10 = Number(data.hourly?.pm10?.[safeIndex])
+    if (!Number.isFinite(pm25) || !Number.isFinite(pm10)) throw new Error('Current model fields unavailable')
     const aqi = calculateIndiaAqi(pm25, pm10)
     const band = aqiBand(aqi)
     return {
-      city: 'New Delhi', pm25, pm10, no2: Number(data.hourly.nitrogen_dioxide[safeIndex] ?? 0),
-      ozone: Number(data.hourly.ozone[safeIndex] ?? 0), aqi, category: band.label,
-      source: 'Open-Meteo model · CPCB breakpoints', observedAt: `${data.hourly.time[safeIndex]} local time`,
-      hourly: data.hourly.pm2_5.slice(safeIndex, safeIndex + 24).map((n: number) => calculateIndiaAqi(n, 0)), live: true,
+      city: 'New Delhi', pm25, pm10, no2: Number(data.hourly?.nitrogen_dioxide?.[safeIndex] ?? 0),
+      ozone: Number(data.hourly?.ozone?.[safeIndex] ?? 0), aqi, category: band.label,
+      source: 'Open-Meteo model · indicative CPCB breakpoints', observedAt: `${times[safeIndex]} local time`,
+      hourly: (data.hourly?.pm2_5 ?? []).slice(safeIndex, safeIndex + 48).map(Number), live: true,
     }
   } catch {
     return demoReading

@@ -5,6 +5,7 @@ import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, Bell, BookOpen, Che
 import type { AirReading } from '@/lib/aqi'
 import { aqiBand } from '@/lib/aqi'
 import { calculateAch, commuteCo2e, purifierImpact } from '@/lib/impact'
+import { AssistantPanel } from '@/components/assistant-panel'
 
 type Props = { reading: AirReading }
 const personas = ['Family with toddler · Delhi', 'Elderly couple · Hyderabad', 'Hostel community · Lucknow']
@@ -23,18 +24,18 @@ function MetricPill({ label, value, note }: { label: string; value: string; note
 }
 
 function TrendChart({ values, aqi }: { values: number[]; aqi: number }) {
-  const points = values.slice(0, 24)
+  const points = values.slice(0, 48)
   const max = Math.max(...points, 1)
-  const path = points.map((value, i) => `${(i / (points.length - 1)) * 100},${100 - (value / max) * 78}`).join(' ')
-  return <div className="chart-wrap" aria-label="Hourly air quality trend, next 24 hours">
-    <div className="chart-labels"><span>PM₂.₅ forecast · µg/m³</span><span className="chart-key"><i /> Next 24 hours</span></div>
+  const path = points.map((value, i) => `${(i / Math.max(points.length - 1, 1)) * 100},${100 - (value / max) * 78}`).join(' ')
+  return <div className="chart-wrap" aria-label="Hourly air quality trend, next 48 hours">
+    <div className="chart-labels"><span>PM₂.₅ forecast · µg/m³</span><span className="chart-key"><i /> Next 48 hours</span></div>
     <svg className="trend-chart" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`Forecast trend based on current AQI ${aqi}`}>
       {[20, 45, 70].map((y) => <line key={y} x1="0" x2="100" y1={y} y2={y} className="grid-line" />)}
       <polyline points={path} className="chart-area" />
       <polyline points={path} className="chart-line" />
     </svg>
-    <div className="chart-times"><span>Now</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>Tomorrow</span></div>
-    <div className="best-window"><Sun size={15} /><span><strong>Better window</strong> · 12:00–2:00 PM for a brief airing or gentle outdoor activity</span></div>
+    <div className="chart-times"><span>Now</span><span>+6 h</span><span>+12 h</span><span>+24 h</span><span>+48 h</span></div>
+    <div className="best-window"><Sun size={15} /><span><strong>Forecast low point</strong> · {Math.round(Math.min(...points))} µg/m³ PM₂.₅ modeled in this 48-hour window; choose a relatively cleaner period for brief airing.</span></div>
   </div>
 }
 
@@ -70,22 +71,31 @@ export function CleanBreathApp({ reading }: Props) {
   const ach = calculateAch(roomCadr, 4, 3.5, 2.7)
   const purifier = purifierImpact(ach, 8, reading.pm25)
   const commute = commuteCo2e(8, 5)
-  const visibleActions = lowEffort ? actions.slice(0, 3) : actions
+  const scenarioActions = actions.map((action, index) => {
+    if (!isDemo) return action
+    if (demoAqi >= 301 && index === 0) return { ...action, time: 'TODAY · VERY POOR AIR', title: 'Move strenuous activity indoors', text: 'Skip hard outdoor exercise in this simulated scenario. Choose a short indoor movement break instead.', impact: 'Less time breathing heavily outdoors' }
+    if (demoAqi >= 301 && index === 1) return { ...action, time: 'TODAY · CHECK THE FORECAST', title: 'Keep windows closed during higher readings', text: 'Use the lower-pollution forecast window for a brief air exchange, then close windows again.', impact: 'Avoids unnecessary outdoor-air exchange' }
+    if (demoAqi >= 201 && index === 0) return { ...action, title: 'Choose a lower-exposure school run', text: 'Avoid the busiest road edge where possible and keep the trip brief. Consider sharing a ride.', impact: 'Less time beside traffic' }
+    return action
+  })
+  const visibleActions = lowEffort ? scenarioActions.slice(0, 3) : scenarioActions
 
   function renderToday() {
-    return <>
+  const localHour = Number(reading.observedAt.slice(11, 13))
+  const greeting = Number.isFinite(localHour) ? localHour < 12 ? 'Good morning' : localHour < 17 ? 'Good afternoon' : 'Good evening' : 'Hello'
+  return <>
       <div className="greeting-row"><div><div className="eyebrow">YOUR DAILY BRIEFING <span className="dot-separator">·</span> CLEAR STEPS FOR TODAY</div><h1>Good morning, Asha.</h1><p className="subheading">Small choices today can make the air around you a little easier.</p></div><button className="icon-button alert-button" aria-label="Notifications"><Bell size={18} /><span /></button></div>
       <section className="air-hero" aria-label="Current air quality">
-        <div className="air-hero-main"><div className="air-topline"><span className={`aqi-dot ${band.tone}`} /><span className="eyebrow">AIR QUALITY NOW</span><span className="live-badge">{isDemo ? 'DEMO' : reading.live ? 'LIVE MODEL' : 'DEMO DATA'}</span></div>
+        <div className="air-hero-main"><div className="air-topline"><span className={`aqi-dot ${band.tone}`} /><span className="eyebrow">{isDemo ? 'SIMULATED AQI SCENARIO' : 'AIR QUALITY NOW'}</span><span className="live-badge">{isDemo ? 'DEMO' : reading.live ? 'LIVE MODEL' : 'DEMO DATA'}</span></div>
           <div className="location-line"><MapPin size={15} /><span>{reading.city}, India</span><button className="text-link">Change location</button></div>
-          <div className="aqi-score-row"><strong>{demoAqi}</strong><div><span className={`aqi-category ${band.tone}`}>{band.label}</span><span className="aqi-sub">India National AQI · calculated</span></div></div>
+          <div className="aqi-score-row"><strong>{demoAqi}</strong><div><span className={`aqi-category ${band.tone}`}>{band.label}</span><span className="aqi-sub">Indicative CPCB-breakpoint estimate · hourly model, not regulatory 24-hour AQI</span></div></div>
           <p className="air-summary">{demoAqi >= 200 ? 'Sensitive groups should reduce prolonged outdoor exertion today.' : 'A few thoughtful adjustments can help lower exposure for your household.'}</p>
         </div>
         <div className="air-hero-side"><div className="sunrise-art"><div className="sun-disc" /><div className="horizon" /><div className="haze haze-one" /><div className="haze haze-two" /><span className="art-caption">A clearer plan starts here</span></div><div className="data-footnote"><span>{reading.source}</span><span>{reading.observedAt}</span></div></div>
         <div className="pollutant-row"><MetricPill label="PM₂.₅" value={`${Math.round(reading.pm25)} µg/m³`} note="WHO daily guide: 15" /><MetricPill label="PM₁₀" value={`${Math.round(reading.pm10)} µg/m³`} note="India 24h standard: 60" /><MetricPill label="NO₂" value={`${Math.round(reading.no2)} µg/m³`} note="Modelled" /><MetricPill label="O₃" value={`${Math.round(reading.ozone)} µg/m³`} note="Modelled" /></div>
       </section>
-      <div className="data-note"><ShieldCheck size={16} /><span>Air values are modelled, not a nearby monitor reading. PM₂.₅ comparisons use WHO 2021 (15 µg/m³) and India NAAQS 24-hour (60 µg/m³) reference values.</span><button onClick={() => setShowExplain(true)} aria-label="Explain air quality data"><CircleHelp size={16} /></button></div>
-      <div className="dashboard-grid"><section className="card chart-card"><div className="section-heading"><div><span className="eyebrow">PLAN AHEAD</span><h2>Today&apos;s air, hour by hour</h2></div><button className="quiet-button">24 hours <ChevronDown size={14} /></button></div><TrendChart values={trend} aqi={demoAqi} /></section>
+      <div className="data-note"><ShieldCheck size={16} /><span>Air values are modelled, not nearby monitor readings. The displayed AQI is an indicative estimate from hourly values—not the regulatory 24-hour AQI. Reference values: WHO 2021 PM₂.₅ (15 µg/m³) and India NAAQS 24-hour PM₂.₅ (60 µg/m³).</span><button onClick={() => setShowExplain(true)} aria-label="Explain air quality data"><CircleHelp size={16} /></button></div>
+      <div className="dashboard-grid"><section className="card chart-card"><div className="section-heading"><div><span className="eyebrow">PLAN AHEAD</span><h2>Next 48 hours of air</h2></div><button className="quiet-button">48 hours <ChevronDown size={14} /></button></div><TrendChart values={trend} aqi={demoAqi} /></section>
         <section className="card why-card"><span className="eyebrow">THE OUTLOOK</span><h2>What&apos;s shaping the air?</h2><div className="weather-row"><div className="weather-icon"><Cloud size={19} /></div><div><strong>Still air can hold pollution close</strong><p>Forecast-based context, not a confirmed pollution source.</p></div></div><div className="weather-facts"><span><Wind size={14} /> Light winds</span><span><Droplets size={14} /> Dry conditions</span></div><div className="soft-callout"><span className="callout-icon"><HeartPulse size={17} /></span><p><strong>For your household</strong><br />With a young child at home, keep outdoor play short and choose the cleanest available time.</p></div></section>
       </div>
       <section className="plan-section"><div className="section-heading plan-heading"><div><span className="eyebrow">YOUR PERSONAL PLAN</span><h2>Three things to do today</h2><p>Built for {persona.toLowerCase()} · refreshed for today&apos;s air</p></div><div className="mode-toggle"><button className={!lowEffort ? 'selected' : ''} onClick={() => setLowEffort(false)}>Go further</button><button className={lowEffort ? 'selected' : ''} onClick={() => setLowEffort(true)}>Low effort</button></div></div>
@@ -124,7 +134,7 @@ export function CleanBreathApp({ reading }: Props) {
     <div className="main-column"><header className="topbar"><button className="icon-button menu-toggle" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={19} /></button><div className="crumb"><span>CleanBreath</span><span>/</span><strong>{activeTab}</strong></div><div className="topbar-right"><span className="data-status"><span className={reading.live && !isDemo ? 'status-live' : 'status-demo'} />{reading.live && !isDemo ? 'Model data updated' : 'Demo mode'}</span><button className="icon-button" aria-label="Open help" onClick={() => setActiveTab('How it works')}><CircleHelp size={17} /></button></div></header>
       <div className="page-content">{pageContent[activeTab]()}</div><footer className="page-footer"><span>CleanBreath Companion <span className="dot-separator">·</span> Grounded in guidance, honest about uncertainty.</span><button onClick={() => setActiveTab('How it works')}>Sources & safety <ArrowUpRight size={13} /></button></footer></div>
     <button className="chat-launch" onClick={() => setChatOpen(!chatOpen)} aria-label={chatOpen ? 'Close helper' : 'Open air quality helper'}>{chatOpen ? <X size={20} /> : <Sparkles size={19} />}<span>{chatOpen ? 'Close' : 'Ask CleanBreath'}</span></button>
-    {chatOpen && <section className="chat-panel" aria-label="CleanBreath question helper"><div className="chat-heading"><div className="quick-icon mint"><Sparkles size={17} /></div><div><strong>Your air quality helper</strong><small>Grounded guidance · Demo</small></div><button className="icon-button" onClick={() => setChatOpen(false)} aria-label="Close helper"><X size={17} /></button></div><div className="chat-message"><span className="helper-avatar"><Wind size={15} /></span><p>Hi! I can help you explore today&apos;s air and practical steps. I&apos;m a demo guide—not a medical professional.</p></div><div className="suggested-prompts"><button>Is outdoor play a good idea today?</button><button>How can I lower indoor particles?</button><button>What does this impact estimate mean?</button></div><div className="chat-input-row"><input aria-label="Ask CleanBreath" placeholder="Ask a question…" /><button aria-label="Send question" onClick={() => setShowExplain(true)}><ArrowRight size={17} /></button></div></section>}
+    <AssistantPanel open={chatOpen} onClose={() => setChatOpen(false)} />
     {showExplain && <ExplainModal close={() => setShowExplain(false)} />}
   </main>
 }
