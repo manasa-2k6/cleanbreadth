@@ -28,6 +28,11 @@ describe('India AQI estimate helpers', () => {
     expect(currentLocalHour('Asia/Kolkata', new Date('2026-05-10T20:30:00.000Z'))).toBe('2026-05-11T02')
   })
 
+  it('keeps the demo AQI consistent with its PM2.5 and PM10 concentrations', () => {
+    expect(demoReading.aqi).toBe(calculateIndiaAqi(demoReading.pm25, demoReading.pm10))
+    expect(demoReading.category).toBe(aqiBand(demoReading.aqi).label)
+  })
+
   it('clearly labels fallback values as demo data', () => {
     expect(demoReading.live).toBe(false)
     expect(demoReading.source).toContain('Demo')

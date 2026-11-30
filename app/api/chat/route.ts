@@ -10,6 +10,7 @@ const cities = {
   Mumbai: { label: 'Mumbai', latitude: 19.076, longitude: 72.8777 },
   Bengaluru: { label: 'Bengaluru', latitude: 12.9716, longitude: 77.5946 },
   Hyderabad: { label: 'Hyderabad', latitude: 17.385, longitude: 78.4867 },
+  Lucknow: { label: 'Lucknow', latitude: 26.8467, longitude: 80.9462 },
   Kolkata: { label: 'Kolkata', latitude: 22.5726, longitude: 88.3639 },
 } as const
 
@@ -57,7 +58,7 @@ export async function POST(request: Request) {
       tools: {
         getAirQuality: tool({
           description: 'Fetches the current hourly air-quality model output for one supported Indian metro. Use only when the user asks for current or forecast air values.',
-          inputSchema: z.object({ city: z.enum(['Delhi', 'Mumbai', 'Bengaluru', 'Hyderabad', 'Kolkata']) }),
+          inputSchema: z.object({ city: z.enum(['Delhi', 'Mumbai', 'Bengaluru', 'Hyderabad', 'Lucknow', 'Kolkata']) }),
           execute: async ({ city }) => {
             const selected = cities[city]
             const params = new URLSearchParams({ latitude: String(selected.latitude), longitude: String(selected.longitude), hourly: 'pm2_5,pm10,nitrogen_dioxide,ozone', timezone: 'auto', forecast_days: '2' })

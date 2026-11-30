@@ -5,18 +5,13 @@ import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, Bell, BookOpen, Che
 import type { AirReading } from '@/lib/aqi'
 import { aqiBand } from '@/lib/aqi'
 import { calculateAch, commuteCo2e, purifierImpact } from '@/lib/impact'
+import { demoPersonas, getDailyActions, type PersonaId } from '@/lib/recommendations'
 import { AssistantPanel } from '@/components/assistant-panel'
 
 type Props = { reading: AirReading }
-const personas = ['Family with toddler · Delhi', 'Elderly couple · Hyderabad', 'Hostel community · Lucknow']
 const nav = [
   { id: 'Today', icon: Home }, { id: 'IAQ Lab', icon: Wind }, { id: 'Alternatives', icon: Leaf },
   { id: 'My impact', icon: Activity }, { id: 'Community', icon: Mountain }, { id: 'How it works', icon: BookOpen },
-]
-const actions = [
-  { time: 'MORNING · 7:00–9:00', title: 'Keep the school run low-exposure', text: 'Choose the quieter side street for the walk, or share a ride. Keep windows closed while traffic is heaviest.', impact: 'Less time beside idling traffic', icon: '↗', tag: 'Family', done: false },
-  { time: 'DAYTIME · 12:00–3:00', title: 'Air out rooms in the better window', text: 'Forecast PM₂.₅ is lower around midday. Open opposite windows briefly, then close them as levels climb.', impact: 'A short, well-timed air exchange', icon: '⌁', tag: 'At home', done: false },
-  { time: 'EVENING · 5:00–8:00', title: 'Cook with the exhaust on', text: 'Use the kitchen exhaust fan during cooking and for 15 minutes after. Prefer covered pans and avoid indoor burning.', impact: 'Reduces particles from cooking', icon: '⌂', tag: 'At home', done: true },
 ]
 
 function MetricPill({ label, value, note }: { label: string; value: string; note: string }) {
@@ -57,11 +52,11 @@ export function CleanBreathApp({ reading }: Props) {
   const [currentReading, setCurrentReading] = useState(reading)
   const [locationLoading, setLocationLoading] = useState(false)
   const [locationError, setLocationError] = useState('')
-  const [persona, setPersona] = useState(personas[0])
+  const [personaId, setPersonaId] = useState<PersonaId>('family')
   const [showPersonas, setShowPersonas] = useState(false)
   const [demoAqi, setDemoAqi] = useState(currentReading.aqi)
   const [isDemo, setIsDemo] = useState(false)
-  const [checked, setChecked] = useState([false, false, true])
+  const [checked, setChecked] = useState([false, false, false, false])
   const [lowEffort, setLowEffort] = useState(true)
   const [showExplain, setShowExplain] = useState(false)
   const [roomCadr, setRoomCadr] = useState(250)
@@ -69,18 +64,13 @@ export function CleanBreathApp({ reading }: Props) {
   const [mobileNav, setMobileNav] = useState(false)
   const [communitySize, setCommunitySize] = useState(200)
   const [participation, setParticipation] = useState(50)
+  const selectedPersona = demoPersonas.find((item) => item.id === personaId) ?? demoPersonas[0]
   const band = aqiBand(demoAqi)
   const trend = useMemo(() => currentReading.hourly.map((value) => isDemo ? Math.round(value * demoAqi / Math.max(currentReading.aqi, 1)) : value), [currentReading.hourly, isDemo, demoAqi, currentReading.aqi])
   const ach = calculateAch(roomCadr, 4, 3.5, 2.7)
   const purifier = purifierImpact(ach, 8, currentReading.pm25)
   const commute = commuteCo2e(8, 5)
-  const scenarioActions = actions.map((action, index) => {
-    if (!isDemo) return action
-    if (demoAqi >= 301 && index === 0) return { ...action, time: 'TODAY · VERY POOR AIR', title: 'Move strenuous activity indoors', text: 'Skip hard outdoor exercise in this simulated scenario. Choose a short indoor movement break instead.', impact: 'Less time breathing heavily outdoors' }
-    if (demoAqi >= 301 && index === 1) return { ...action, time: 'TODAY · CHECK THE FORECAST', title: 'Keep windows closed during higher readings', text: 'Use the lower-pollution forecast window for a brief air exchange, then close windows again.', impact: 'Avoids unnecessary outdoor-air exchange' }
-    if (demoAqi >= 201 && index === 0) return { ...action, title: 'Choose a lower-exposure school run', text: 'Avoid the busiest road edge where possible and keep the trip brief. Consider sharing a ride.', impact: 'Less time beside traffic' }
-    return action
-  })
+  const scenarioActions = getDailyActions(demoAqi, personaId)
   const visibleActions = lowEffort ? scenarioActions.slice(0, 3) : scenarioActions
 
   async function changeLocation(city: string) {
@@ -94,6 +84,7 @@ export function CleanBreathApp({ reading }: Props) {
       setCurrentReading(nextReading as AirReading)
       setDemoAqi(nextReading.aqi)
       setIsDemo(false)
+      setChecked([false, false, false, false])
     } catch (error) {
       setLocationError(error instanceof Error ? error.message : 'Could not update location.')
     } finally {
@@ -105,10 +96,10 @@ export function CleanBreathApp({ reading }: Props) {
   const localHour = Number(currentReading.observedAt.slice(11, 13))
   const greeting = Number.isFinite(localHour) ? localHour < 12 ? 'Good morning' : localHour < 17 ? 'Good afternoon' : 'Good evening' : 'Hello'
   return <>
-      <div className="greeting-row"><div><div className="eyebrow">YOUR DAILY BRIEFING <span className="dot-separator">·</span> CLEAR STEPS FOR TODAY</div><h1>Good morning, Asha.</h1><p className="subheading">Small choices today can make the air around you a little easier.</p></div><button className="icon-button alert-button" aria-label="Notifications"><Bell size={18} /><span /></button></div>
+      <div className="greeting-row"><div><div className="eyebrow">YOUR DAILY BRIEFING <span className="dot-separator">·</span> CLEAR STEPS FOR TODAY</div><h1>{greeting}, {selectedPersona.city}.</h1><p className="subheading">Small choices today can make the air around you a little easier.</p></div><button className="icon-button alert-button" aria-label="Notifications"><Bell size={18} /><span /></button></div>
       <section className="air-hero" aria-label="Current air quality">
         <div className="air-hero-main"><div className="air-topline"><span className={`aqi-dot ${band.tone}`} /><span className="eyebrow">{isDemo ? 'SIMULATED AQI SCENARIO' : 'AIR QUALITY NOW'}</span><span className="live-badge">{isDemo ? 'DEMO' : currentReading.live ? 'LIVE MODEL' : 'DEMO DATA'}</span></div>
-          <div className="location-line"><MapPin size={15} /><span>{currentReading.city}, India</span><label className="sr-only" htmlFor="city-select">Change location</label><select id="city-select" className="location-select" value={currentReading.city === 'New Delhi' ? 'Delhi' : currentReading.city} disabled={locationLoading} onChange={(event) => void changeLocation(event.target.value)}><option value="Delhi">Change location</option><option value="Mumbai">Mumbai</option><option value="Bengaluru">Bengaluru</option><option value="Hyderabad">Hyderabad</option><option value="Kolkata">Kolkata</option></select>{locationLoading && <span role="status">Loading…</span>}{locationError && <span role="alert">{locationError}</span>}</div>
+          <div className="location-line"><MapPin size={15} /><span>{currentReading.city}, India</span><label className="sr-only" htmlFor="city-select">Change location</label><select id="city-select" className="location-select" value={currentReading.city === 'New Delhi' ? 'Delhi' : currentReading.city} disabled={locationLoading} onChange={(event) => void changeLocation(event.target.value)}><option value="Delhi">Delhi</option><option value="Mumbai">Mumbai</option><option value="Bengaluru">Bengaluru</option><option value="Hyderabad">Hyderabad</option><option value="Lucknow">Lucknow</option><option value="Kolkata">Kolkata</option></select>{locationLoading && <span role="status">Loading…</span>}{locationError && <span role="alert">{locationError}</span>}</div>
           <div className="aqi-score-row"><strong>{demoAqi}</strong><div><span className={`aqi-category ${band.tone}`}>{band.label}</span><span className="aqi-sub">Indicative CPCB-breakpoint estimate · hourly model, not regulatory 24-hour AQI</span></div></div>
           <p className="air-summary">{demoAqi >= 200 ? 'Sensitive groups should reduce prolonged outdoor exertion today.' : 'A few thoughtful adjustments can help lower exposure for your household.'}</p>
         </div>
@@ -117,9 +108,9 @@ export function CleanBreathApp({ reading }: Props) {
       </section>
       <div className="data-note"><ShieldCheck size={16} /><span>Air values are modelled, not nearby monitor readings. The displayed AQI is an indicative estimate from hourly values—not the regulatory 24-hour AQI. Reference values: WHO 2021 PM₂.₅ (15 µg/m³) and India NAAQS 24-hour PM₂.₅ (60 µg/m³).</span><button onClick={() => setShowExplain(true)} aria-label="Explain air quality data"><CircleHelp size={16} /></button></div>
       <div className="dashboard-grid"><section className="card chart-card"><div className="section-heading"><div><span className="eyebrow">PLAN AHEAD</span><h2>Next 48 hours of air</h2></div><button className="quiet-button">48 hours <ChevronDown size={14} /></button></div><TrendChart values={trend} aqi={demoAqi} /></section>
-        <section className="card why-card"><span className="eyebrow">THE OUTLOOK</span><h2>What&apos;s shaping the air?</h2><div className="weather-row"><div className="weather-icon"><Cloud size={19} /></div><div><strong>Still air can hold pollution close</strong><p>Forecast-based context, not a confirmed pollution source.</p></div></div><div className="weather-facts"><span><Wind size={14} /> Light winds</span><span><Droplets size={14} /> Dry conditions</span></div><div className="soft-callout"><span className="callout-icon"><HeartPulse size={17} /></span><p><strong>For your household</strong><br />With a young child at home, keep outdoor play short and choose the cleanest available time.</p></div></section>
+        <section className="card why-card"><span className="eyebrow">THE OUTLOOK</span><h2>What&apos;s shaping the air?</h2><div className="weather-row"><div className="weather-icon"><Cloud size={19} /></div><div><strong>Weather drivers are not connected</strong><p>Low wind and rain can affect pollution dispersion, but this demo does not fetch current weather and cannot verify today&apos;s conditions.</p></div></div><div className="weather-facts"><span><Wind size={14} /> No live wind data</span><span><Droplets size={14} /> No cause inferred</span></div><div className="soft-callout"><span className="callout-icon"><HeartPulse size={17} /></span><p><strong>For this demo household</strong><br />{selectedPersona.guidance}</p></div></section>
       </div>
-      <section className="plan-section"><div className="section-heading plan-heading"><div><span className="eyebrow">YOUR PERSONAL PLAN</span><h2>Three things to do today</h2><p>Built for {persona.toLowerCase()} · refreshed for today&apos;s air</p></div><div className="mode-toggle"><button className={!lowEffort ? 'selected' : ''} onClick={() => setLowEffort(false)}>Go further</button><button className={lowEffort ? 'selected' : ''} onClick={() => setLowEffort(true)}>Low effort</button></div></div>
+      <section className="plan-section"><div className="section-heading plan-heading"><div><span className="eyebrow">YOUR PERSONAL PLAN</span><h2>Three things to do today</h2><p>Built for {selectedPersona.label.toLowerCase()} · refreshed for today&apos;s air</p></div><div className="mode-toggle"><button className={!lowEffort ? 'selected' : ''} onClick={() => setLowEffort(false)}>Go further</button><button className={lowEffort ? 'selected' : ''} onClick={() => setLowEffort(true)}>Low effort</button></div></div>
         <div className="action-list">{visibleActions.map((action, index) => <article className={`action-card ${checked[index] ? 'is-done' : ''}`} key={action.title}><button className="check-button" onClick={() => setChecked((current) => current.map((value, i) => i === index ? !value : value))} aria-label={`${checked[index] ? 'Mark incomplete' : 'Mark done'}: ${action.title}`}>{checked[index] && <Check size={15} />}</button><div className="action-content"><span className="eyebrow action-time">{action.time}</span><h3>{action.title}</h3><p>{action.text}</p><div className="action-bottom"><span className="impact-chip"><Sparkles size={13} /> DIRECT IMPACT <b>{action.impact}</b></span><span className="action-tag">{action.tag}</span></div></div><button className="action-more" aria-label={`Explain ${action.title}`} onClick={() => setShowExplain(true)}><ArrowRight size={17} /></button></article>)}</div>
       </section>
       <div className="lower-grid"><section className="card quick-iaq"><div className="quick-icon mint"><Wind size={19} /></div><div><span className="eyebrow">INDOOR AIR</span><h3>Start with the source</h3><p>Use your kitchen exhaust while cooking. It&apos;s free, immediate, and helps reduce particles at the source.</p><button className="inline-link" onClick={() => setActiveTab('IAQ Lab')}>Explore IAQ tips <ArrowRight size={14} /></button></div></section><section className="card quick-community"><div className="quick-icon peach"><Leaf size={19} /></div><div><span className="eyebrow">TOGETHER, BETTER</span><h3>Cleaner air is a team effort</h3><p>Coordinate one car-free school run or a no-idling reminder with your neighbours.</p><button className="inline-link" onClick={() => setActiveTab('Community')}>Open community plan <ArrowRight size={14} /></button></div></section></div>
@@ -150,7 +141,7 @@ export function CleanBreathApp({ reading }: Props) {
 
   const pageContent: Record<string, () => React.ReactNode> = { Today: renderToday, 'IAQ Lab': renderIaq, Alternatives: renderAlternatives, 'My impact': renderImpact, Community: renderCommunity, 'How it works': renderHow }
 
-  return <main className="app-shell"><aside className={`sidebar ${mobileNav ? 'mobile-open' : ''}`}><div className="brand"><span className="brand-mark"><Wind size={19} strokeWidth={2.2} /></span><span>cleanbreath<span className="brand-dot">.</span></span><button className="icon-button mobile-close" aria-label="Close navigation" onClick={() => setMobileNav(false)}><X size={18} /></button></div><div className="profile-switcher"><button className="profile-button" onClick={() => setShowPersonas(!showPersonas)}><span className="avatar">A</span><span className="profile-copy"><strong>{persona.split(' · ')[0]}</strong><small>{persona.split(' · ')[1]} · Family</small></span><ChevronDown size={15} /></button>{showPersonas && <div className="persona-menu">{personas.map((item) => <button key={item} onClick={() => { setPersona(item); setShowPersonas(false) }}>{item}</button>)}</div>}</div><nav aria-label="Main navigation">{nav.map(({ id, icon: Icon }) => <button key={id} className={`nav-item ${activeTab === id ? 'active' : ''}`} onClick={() => { setActiveTab(id); setMobileNav(false) }}><Icon size={17} strokeWidth={1.8} /><span>{id}</span>{id === 'Today' && <span className="nav-indicator" />}</button>)}</nav><div className="sidebar-bottom"><div className="demo-card"><div className="demo-title"><span className="demo-indicator" /><strong>Guided demo</strong><span className="eyebrow">ON</span></div><p>Preview how advice changes across air quality levels.</p><div className="demo-level"><span>{band.label}</span><strong>{demoAqi}</strong></div><input aria-label="Adjust simulated air quality" type="range" min="40" max="450" step="5" value={demoAqi} onChange={(e) => { setDemoAqi(Number(e.target.value)); setIsDemo(true) }} /></div><button className="nav-item settings-item" onClick={() => setActiveTab('How it works')}><SlidersHorizontal size={17} /><span>Preferences</span></button><div className="privacy-mini"><ShieldCheck size={14} /><span>Your health, your pace. No tracking.</span></div></div></aside>
+  return <main className="app-shell"><aside className={`sidebar ${mobileNav ? 'mobile-open' : ''}`}><div className="brand"><span className="brand-mark"><Wind size={19} strokeWidth={2.2} /></span><span>cleanbreath<span className="brand-dot">.</span></span><button className="icon-button mobile-close" aria-label="Close navigation" onClick={() => setMobileNav(false)}><X size={18} /></button></div><div className="profile-switcher"><button className="profile-button" onClick={() => setShowPersonas(!showPersonas)}><span className="avatar">A</span><span className="profile-copy"><strong>{selectedPersona.label.split(' · ')[0]}</strong><small>{selectedPersona.label.split(' · ')[1]} · {selectedPersona.household}</small></span><ChevronDown size={15} /></button>{showPersonas && <div className="persona-menu">{demoPersonas.map((item) => <button key={item.id} onClick={() => { setPersonaId(item.id); setShowPersonas(false); setChecked([false, false, false, false]); void changeLocation(item.city) }}>{item.label}</button>)}</div>}</div><nav aria-label="Main navigation">{nav.map(({ id, icon: Icon }) => <button key={id} className={`nav-item ${activeTab === id ? 'active' : ''}`} onClick={() => { setActiveTab(id); setMobileNav(false) }}><Icon size={17} strokeWidth={1.8} /><span>{id}</span>{id === 'Today' && <span className="nav-indicator" />}</button>)}</nav><div className="sidebar-bottom"><div className="demo-card"><div className="demo-title"><span className="demo-indicator" /><strong>Guided demo</strong><span className="eyebrow">ON</span></div><p>Preview how advice changes across air quality levels.</p><div className="demo-level"><span>{band.label}</span><strong>{demoAqi}</strong></div><input aria-label="Adjust simulated air quality" type="range" min="40" max="450" step="5" value={demoAqi} onChange={(e) => { setDemoAqi(Number(e.target.value)); setIsDemo(true); setChecked([false, false, false, false]) }} /></div><button className="nav-item settings-item" onClick={() => setActiveTab('How it works')}><SlidersHorizontal size={17} /><span>Preferences</span></button><div className="privacy-mini"><ShieldCheck size={14} /><span>Your health, your pace. No tracking.</span></div></div></aside>
     {mobileNav && <button className="mobile-overlay" aria-label="Close menu" onClick={() => setMobileNav(false)} />}
     <div className="main-column"><header className="topbar"><button className="icon-button menu-toggle" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={19} /></button><div className="crumb"><span>CleanBreath</span><span>/</span><strong>{activeTab}</strong></div><div className="topbar-right"><span className="data-status"><span className={currentReading.live && !isDemo ? 'status-live' : 'status-demo'} />{currentReading.live && !isDemo ? 'Model data updated' : 'Demo mode'}</span><button className="icon-button" aria-label="Open help" onClick={() => setActiveTab('How it works')}><CircleHelp size={17} /></button></div></header>
       <div className="page-content">{pageContent[activeTab]()}</div><footer className="page-footer"><span>CleanBreath Companion <span className="dot-separator">·</span> Grounded in guidance, honest about uncertainty.</span><button onClick={() => setActiveTab('How it works')}>Sources & safety <ArrowUpRight size={13} /></button></footer></div>

@@ -6,6 +6,7 @@ const cities = {
   Mumbai: { label: 'Mumbai', latitude: 19.076, longitude: 72.8777, timeZone: 'Asia/Kolkata' },
   Bengaluru: { label: 'Bengaluru', latitude: 12.9716, longitude: 77.5946, timeZone: 'Asia/Kolkata' },
   Hyderabad: { label: 'Hyderabad', latitude: 17.385, longitude: 78.4867, timeZone: 'Asia/Kolkata' },
+  Lucknow: { label: 'Lucknow', latitude: 26.8467, longitude: 80.9462, timeZone: 'Asia/Kolkata' },
   Kolkata: { label: 'Kolkata', latitude: 22.5726, longitude: 88.3639, timeZone: 'Asia/Kolkata' },
 } as const
 

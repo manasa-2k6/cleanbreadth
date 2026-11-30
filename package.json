@@ -7,7 +7,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval": "vitest run evals --reporter=verbose"
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.189",

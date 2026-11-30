@@ -42,7 +42,7 @@ export function aqiBand(aqi: number) {
 const demoHourly = [82, 78, 74, 70, 67, 63, 61, 64, 71, 85, 94, 102, 110, 104, 98, 89, 82, 79, 84, 92, 98, 96, 91, 86]
 
 export const demoReading: AirReading = {
-  city: 'New Delhi', pm25: 86, pm10: 142, no2: 28, ozone: 19, aqi: 173,
+  city: 'New Delhi', pm25: 86, pm10: 142, no2: 28, ozone: 19, aqi: 187,
   category: 'Moderate', source: 'Demo estimate', observedAt: 'Demo data · not a live measurement',
   hourly: [...demoHourly, ...demoHourly.map((value, index) => Math.round(value * (0.9 + (index % 6) * 0.02)))], live: false,
 }
