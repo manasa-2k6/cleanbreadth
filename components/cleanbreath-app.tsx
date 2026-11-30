@@ -54,9 +54,12 @@ function ExplainModal({ close }: { close: () => void }) {
 
 export function CleanBreathApp({ reading }: Props) {
   const [activeTab, setActiveTab] = useState('Today')
+  const [currentReading, setCurrentReading] = useState(reading)
+  const [locationLoading, setLocationLoading] = useState(false)
+  const [locationError, setLocationError] = useState('')
   const [persona, setPersona] = useState(personas[0])
   const [showPersonas, setShowPersonas] = useState(false)
-  const [demoAqi, setDemoAqi] = useState(reading.aqi)
+  const [demoAqi, setDemoAqi] = useState(currentReading.aqi)
   const [isDemo, setIsDemo] = useState(false)
   const [checked, setChecked] = useState([false, false, true])
   const [lowEffort, setLowEffort] = useState(true)
@@ -67,9 +70,9 @@ export function CleanBreathApp({ reading }: Props) {
   const [communitySize, setCommunitySize] = useState(200)
   const [participation, setParticipation] = useState(50)
   const band = aqiBand(demoAqi)
-  const trend = useMemo(() => reading.hourly.map((value) => isDemo ? Math.round(value * demoAqi / Math.max(reading.aqi, 1)) : value), [reading.hourly, isDemo, demoAqi, reading.aqi])
+  const trend = useMemo(() => currentReading.hourly.map((value) => isDemo ? Math.round(value * demoAqi / Math.max(currentReading.aqi, 1)) : value), [currentReading.hourly, isDemo, demoAqi, currentReading.aqi])
   const ach = calculateAch(roomCadr, 4, 3.5, 2.7)
-  const purifier = purifierImpact(ach, 8, reading.pm25)
+  const purifier = purifierImpact(ach, 8, currentReading.pm25)
   const commute = commuteCo2e(8, 5)
   const scenarioActions = actions.map((action, index) => {
     if (!isDemo) return action
@@ -80,19 +83,37 @@ export function CleanBreathApp({ reading }: Props) {
   })
   const visibleActions = lowEffort ? scenarioActions.slice(0, 3) : scenarioActions
 
+  async function changeLocation(city: string) {
+    if (locationLoading || city === currentReading.city) return
+    setLocationLoading(true)
+    setLocationError('')
+    try {
+      const response = await fetch(`/api/air-quality?city=${encodeURIComponent(city)}`)
+      const nextReading = await response.json()
+      if (!response.ok) throw new Error(nextReading.error || 'Could not update location.')
+      setCurrentReading(nextReading as AirReading)
+      setDemoAqi(nextReading.aqi)
+      setIsDemo(false)
+    } catch (error) {
+      setLocationError(error instanceof Error ? error.message : 'Could not update location.')
+    } finally {
+      setLocationLoading(false)
+    }
+  }
+
   function renderToday() {
-  const localHour = Number(reading.observedAt.slice(11, 13))
+  const localHour = Number(currentReading.observedAt.slice(11, 13))
   const greeting = Number.isFinite(localHour) ? localHour < 12 ? 'Good morning' : localHour < 17 ? 'Good afternoon' : 'Good evening' : 'Hello'
   return <>
       <div className="greeting-row"><div><div className="eyebrow">YOUR DAILY BRIEFING <span className="dot-separator">·</span> CLEAR STEPS FOR TODAY</div><h1>Good morning, Asha.</h1><p className="subheading">Small choices today can make the air around you a little easier.</p></div><button className="icon-button alert-button" aria-label="Notifications"><Bell size={18} /><span /></button></div>
       <section className="air-hero" aria-label="Current air quality">
-        <div className="air-hero-main"><div className="air-topline"><span className={`aqi-dot ${band.tone}`} /><span className="eyebrow">{isDemo ? 'SIMULATED AQI SCENARIO' : 'AIR QUALITY NOW'}</span><span className="live-badge">{isDemo ? 'DEMO' : reading.live ? 'LIVE MODEL' : 'DEMO DATA'}</span></div>
-          <div className="location-line"><MapPin size={15} /><span>{reading.city}, India</span><button className="text-link">Change location</button></div>
+        <div className="air-hero-main"><div className="air-topline"><span className={`aqi-dot ${band.tone}`} /><span className="eyebrow">{isDemo ? 'SIMULATED AQI SCENARIO' : 'AIR QUALITY NOW'}</span><span className="live-badge">{isDemo ? 'DEMO' : currentReading.live ? 'LIVE MODEL' : 'DEMO DATA'}</span></div>
+          <div className="location-line"><MapPin size={15} /><span>{currentReading.city}, India</span><label className="sr-only" htmlFor="city-select">Change location</label><select id="city-select" className="location-select" value={currentReading.city === 'New Delhi' ? 'Delhi' : currentReading.city} disabled={locationLoading} onChange={(event) => void changeLocation(event.target.value)}><option value="Delhi">Change location</option><option value="Mumbai">Mumbai</option><option value="Bengaluru">Bengaluru</option><option value="Hyderabad">Hyderabad</option><option value="Kolkata">Kolkata</option></select>{locationLoading && <span role="status">Loading…</span>}{locationError && <span role="alert">{locationError}</span>}</div>
           <div className="aqi-score-row"><strong>{demoAqi}</strong><div><span className={`aqi-category ${band.tone}`}>{band.label}</span><span className="aqi-sub">Indicative CPCB-breakpoint estimate · hourly model, not regulatory 24-hour AQI</span></div></div>
           <p className="air-summary">{demoAqi >= 200 ? 'Sensitive groups should reduce prolonged outdoor exertion today.' : 'A few thoughtful adjustments can help lower exposure for your household.'}</p>
         </div>
-        <div className="air-hero-side"><div className="sunrise-art"><div className="sun-disc" /><div className="horizon" /><div className="haze haze-one" /><div className="haze haze-two" /><span className="art-caption">A clearer plan starts here</span></div><div className="data-footnote"><span>{reading.source}</span><span>{reading.observedAt}</span></div></div>
-        <div className="pollutant-row"><MetricPill label="PM₂.₅" value={`${Math.round(reading.pm25)} µg/m³`} note="WHO daily guide: 15" /><MetricPill label="PM₁₀" value={`${Math.round(reading.pm10)} µg/m³`} note="India 24h standard: 60" /><MetricPill label="NO₂" value={`${Math.round(reading.no2)} µg/m³`} note="Modelled" /><MetricPill label="O₃" value={`${Math.round(reading.ozone)} µg/m³`} note="Modelled" /></div>
+        <div className="air-hero-side"><div className="sunrise-art"><div className="sun-disc" /><div className="horizon" /><div className="haze haze-one" /><div className="haze haze-two" /><span className="art-caption">A clearer plan starts here</span></div><div className="data-footnote"><span>{currentReading.source}</span><span>{currentReading.observedAt}</span></div></div>
+        <div className="pollutant-row"><MetricPill label="PM₂.₅" value={`${Math.round(currentReading.pm25)} µg/m³`} note="WHO daily guide: 15" /><MetricPill label="PM₁₀" value={`${Math.round(currentReading.pm10)} µg/m³`} note="India 24h standard: 60" /><MetricPill label="NO₂" value={`${Math.round(currentReading.no2)} µg/m³`} note="Modelled" /><MetricPill label="O₃" value={`${Math.round(currentReading.ozone)} µg/m³`} note="Modelled" /></div>
       </section>
       <div className="data-note"><ShieldCheck size={16} /><span>Air values are modelled, not nearby monitor readings. The displayed AQI is an indicative estimate from hourly values—not the regulatory 24-hour AQI. Reference values: WHO 2021 PM₂.₅ (15 µg/m³) and India NAAQS 24-hour PM₂.₅ (60 µg/m³).</span><button onClick={() => setShowExplain(true)} aria-label="Explain air quality data"><CircleHelp size={16} /></button></div>
       <div className="dashboard-grid"><section className="card chart-card"><div className="section-heading"><div><span className="eyebrow">PLAN AHEAD</span><h2>Next 48 hours of air</h2></div><button className="quiet-button">48 hours <ChevronDown size={14} /></button></div><TrendChart values={trend} aqi={demoAqi} /></section>
@@ -131,7 +152,7 @@ export function CleanBreathApp({ reading }: Props) {
 
   return <main className="app-shell"><aside className={`sidebar ${mobileNav ? 'mobile-open' : ''}`}><div className="brand"><span className="brand-mark"><Wind size={19} strokeWidth={2.2} /></span><span>cleanbreath<span className="brand-dot">.</span></span><button className="icon-button mobile-close" aria-label="Close navigation" onClick={() => setMobileNav(false)}><X size={18} /></button></div><div className="profile-switcher"><button className="profile-button" onClick={() => setShowPersonas(!showPersonas)}><span className="avatar">A</span><span className="profile-copy"><strong>{persona.split(' · ')[0]}</strong><small>{persona.split(' · ')[1]} · Family</small></span><ChevronDown size={15} /></button>{showPersonas && <div className="persona-menu">{personas.map((item) => <button key={item} onClick={() => { setPersona(item); setShowPersonas(false) }}>{item}</button>)}</div>}</div><nav aria-label="Main navigation">{nav.map(({ id, icon: Icon }) => <button key={id} className={`nav-item ${activeTab === id ? 'active' : ''}`} onClick={() => { setActiveTab(id); setMobileNav(false) }}><Icon size={17} strokeWidth={1.8} /><span>{id}</span>{id === 'Today' && <span className="nav-indicator" />}</button>)}</nav><div className="sidebar-bottom"><div className="demo-card"><div className="demo-title"><span className="demo-indicator" /><strong>Guided demo</strong><span className="eyebrow">ON</span></div><p>Preview how advice changes across air quality levels.</p><div className="demo-level"><span>{band.label}</span><strong>{demoAqi}</strong></div><input aria-label="Adjust simulated air quality" type="range" min="40" max="450" step="5" value={demoAqi} onChange={(e) => { setDemoAqi(Number(e.target.value)); setIsDemo(true) }} /></div><button className="nav-item settings-item" onClick={() => setActiveTab('How it works')}><SlidersHorizontal size={17} /><span>Preferences</span></button><div className="privacy-mini"><ShieldCheck size={14} /><span>Your health, your pace. No tracking.</span></div></div></aside>
     {mobileNav && <button className="mobile-overlay" aria-label="Close menu" onClick={() => setMobileNav(false)} />}
-    <div className="main-column"><header className="topbar"><button className="icon-button menu-toggle" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={19} /></button><div className="crumb"><span>CleanBreath</span><span>/</span><strong>{activeTab}</strong></div><div className="topbar-right"><span className="data-status"><span className={reading.live && !isDemo ? 'status-live' : 'status-demo'} />{reading.live && !isDemo ? 'Model data updated' : 'Demo mode'}</span><button className="icon-button" aria-label="Open help" onClick={() => setActiveTab('How it works')}><CircleHelp size={17} /></button></div></header>
+    <div className="main-column"><header className="topbar"><button className="icon-button menu-toggle" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={19} /></button><div className="crumb"><span>CleanBreath</span><span>/</span><strong>{activeTab}</strong></div><div className="topbar-right"><span className="data-status"><span className={currentReading.live && !isDemo ? 'status-live' : 'status-demo'} />{currentReading.live && !isDemo ? 'Model data updated' : 'Demo mode'}</span><button className="icon-button" aria-label="Open help" onClick={() => setActiveTab('How it works')}><CircleHelp size={17} /></button></div></header>
       <div className="page-content">{pageContent[activeTab]()}</div><footer className="page-footer"><span>CleanBreath Companion <span className="dot-separator">·</span> Grounded in guidance, honest about uncertainty.</span><button onClick={() => setActiveTab('How it works')}>Sources & safety <ArrowUpRight size={13} /></button></footer></div>
     <button className="chat-launch" onClick={() => setChatOpen(!chatOpen)} aria-label={chatOpen ? 'Close helper' : 'Open air quality helper'}>{chatOpen ? <X size={20} /> : <Sparkles size={19} />}<span>{chatOpen ? 'Close' : 'Ask CleanBreath'}</span></button>
     <AssistantPanel open={chatOpen} onClose={() => setChatOpen(false)} />
